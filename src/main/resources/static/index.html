@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <title>Customer Service – Demo UI</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <style>
+        body{font-family:system-ui,Arial;margin:24px;max-width:1000px}
+        h1{margin-bottom:8px}
+        form, .card{border:1px solid #ddd;border-radius:8px;padding:16px;margin:16px 0}
+        table{border-collapse:collapse;width:100%} th,td{border:1px solid #eee;padding:8px;text-align:left}
+        button{cursor:pointer}
+        .muted{color:#666;font-size:0.9rem}
+    </style>
+</head>
+<body>
+<h1>Customer Service – Demo UI</h1>
+<p class="muted">
+    Backend: <code>/api/customers</code>, <code>/api/customers/{id}/cases</code>. |
+    <a href="/swagger-ui/index.html">Swagger UI</a>
+</p>
+
+<div class="card">
+    <h3>Create Customer</h3>
+    <form id="customerForm">
+        <label>First name <input name="firstName" required></label>
+        <label>Last name <input name="lastName" required></label>
+        <label>Email <input name="email" type="email" required></label>
+        <label>Phone <input name="phoneNumber"></label>
+        <button type="submit">Create</button>
+    </form>
+</div>
+
+<div class="card">
+    <h3>Customers</h3>
+    <div class="muted" id="status"></div>
+    <table id="customersTable">
+        <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Actions</th></tr></thead>
+        <tbody></tbody>
+    </table>
+</div>
+
+<script>
+    const base = '';
+
+    async function fetchCustomers(){
+        document.getElementById('status').textContent = 'Loading...';
+        const r = await fetch(`${base}/api/customers?size=100&sort=createdAt,desc`);
+        const data = await r.json();
+        const rows = (data.content || data); // supports Page or list
+        const tb = document.querySelector('#customersTable tbody');
+        tb.innerHTML = '';
+        for(const c of rows){
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+          <td>${c.id}</td>
+          <td>${c.firstName} ${c.lastName}</td>
+          <td>${c.email}</td>
+          <td>${c.phoneNumber ?? ''}</td>
+          <td>
+            <button data-id="${c.id}" class="viewBtn">View Cases</button>
+            <button data-id="${c.id}" class="addBtn">Add Case</button>
+          </td>`;
+            tb.appendChild(tr);
+        }
+        document.getElementById('status').textContent = rows.length ? '' : 'No customers yet.';
+        attachRowHandlers();
+    }
+
+    function attachRowHandlers(){
+        document.querySelectorAll('.viewBtn').forEach(b=>{
+            b.onclick = async () => {
+                const id = b.getAttribute('data-id');
+                const r = await fetch(`${base}/api/customers/${id}/cases`);
+                const cases = await r.json();
+                alert(cases.length ? JSON.stringify(cases, null, 2) : 'No cases for this customer.');
+            };
+        });
+        document.querySelectorAll('.addBtn').forEach(b=>{
+            b.onclick = async () => {
+                const id = b.getAttribute('data-id');
+                const title = prompt('Case title:');
+                if(!title) return;
+                const description = prompt('Description:') || '';
+                const priority = prompt('Priority (LOW, MEDIUM, HIGH):','MEDIUM') || 'MEDIUM';
+                const r = await fetch(`${base}/api/customers/${id}/cases`, {
+                    method:'POST', headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({title, description, priority})
+                });
+                if(r.ok){ alert('Case created'); }
+                else { const e = await r.json().catch(()=>({})); alert('Failed: ' + (e.message || r.status)); }
+            };
+        });
+    }
+
+    document.getElementById('customerForm').addEventListener('submit', async (e)=>{
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const body = Object.fromEntries(fd.entries());
+        const r = await fetch(`${base}/api/customers`, {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify(body)
+        });
+        if(r.ok){ e.target.reset(); await fetchCustomers(); }
+        else { const ejson = await r.json().catch(()=>({})); alert('Failed: ' + (ejson.message || r.status)); }
+    });
+
+    fetchCustomers();
+</script>
+</body>
+</html>
